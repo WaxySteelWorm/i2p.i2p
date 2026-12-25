@@ -1126,7 +1126,7 @@ class Connection {
             if (_options.getMaxWindowSize() > MAX_WINDOW_SIZE) {
                 // Java receivers don't accept more, remember for the next connection
                 _options.setMaxWindowSize(MAX_WINDOW_SIZE);
-                _connectionManager.updateShareOpts(this);
+                _connectionManager.setWindowLimited(this);
             }
             congestionOccurred();
             // https://en.wikipedia.org/wiki/Transmission_Control_Protocol

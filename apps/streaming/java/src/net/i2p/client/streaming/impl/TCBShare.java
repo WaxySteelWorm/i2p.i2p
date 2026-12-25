@@ -94,6 +94,9 @@ class TCBShare {
             rttDev = e.getRTTDev();
             wdw = e.getWindowSize();
             limited = e._limited;
+            // keep it as long as the peer is active
+            if (limited)
+                e._updated = _context.clock().now();
         }
         if (_log.shouldLog(Log.DEBUG)) {
             _log.debug("From cache: " +
@@ -136,11 +139,6 @@ class TCBShare {
                 e.setRTTDev(opts.getRTTDev());
             }
         }
-        if (opts.getMaxWindowSize() <= Connection.MAX_WINDOW_SIZE) {
-            synchronized(e) {
-                e._limited = true;
-            }
-        }
         if (_log.shouldLog(Log.DEBUG)) {
             _log.debug("To cache: " +
                        con.getSession().getMyDestination().calculateHash().toBase64().substring(0, 4) +
@@ -149,6 +147,18 @@ class TCBShare {
                        " old: " + old + " con: " + opts.getRTT() + " new: " + e.getRTT() +
                        " oldDev: " + oldDev + " conDev: " + opts.getRTTDev() + " newDev: " + e.getRTTDev() +
                        " oldw: " + oldw + " conw: " + opts.getWindowSize() + " neww: " + e.getWindowSize());
+        }
+    }
+
+    /** the peer does not accept more than the standard max window */
+    void setWindowLimited(Connection con) {
+        updateShareOpts(con);
+        Destination dest = con.getRemotePeer();
+        Entry e = dest != null ? _cache.get(dest) : null;
+        if (e != null) {
+            synchronized(e) {
+                e._limited = true;
+            }
         }
     }
 

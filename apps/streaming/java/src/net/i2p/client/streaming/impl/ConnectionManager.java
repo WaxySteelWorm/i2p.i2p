@@ -772,6 +772,7 @@ class ConnectionManager {
 
     public void updateOptsFromShare(Connection con) { _tcbShare.updateOptsFromShare(con); }
     public void updateShareOpts(Connection con) { _tcbShare.updateShareOpts(con); }
+    void setWindowLimited(Connection con) { _tcbShare.setWindowLimited(con); }
     // Both of these methods are 
     // exporting non-public type through public API, this is a potential bug.
     public ConnectionHandler getConnectionHandler() { return _connectionHandler; }
