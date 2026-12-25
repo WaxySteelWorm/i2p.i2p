@@ -41,6 +41,7 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
     private int _maxWindowSize;
     private int _congestionAvoidanceGrowthRateFactor;
     private int _slowStartGrowthRateFactor;
+    private int _maxSlowStartWindow;
     private boolean _accessListEnabled;
     private boolean _blackListEnabled;
     private Set<Hash> _accessList;
@@ -101,6 +102,11 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
     public static final String PROP_MAX_WINDOW_SIZE = "i2p.streaming.maxWindowSize";
     public static final String PROP_CONGESTION_AVOIDANCE_GROWTH_RATE_FACTOR = "i2p.streaming.congestionAvoidanceGrowthRateFactor";
     public static final String PROP_SLOW_START_GROWTH_RATE_FACTOR = "i2p.streaming.slowStartGrowthRateFactor";
+    /**
+     *  Max window in slow start and after loss, in messages. Default 64.
+     *  @since 0.9.72
+     */
+    public static final String PROP_MAX_SLOW_START_WINDOW = "i2p.streaming.maxSlowStartWindow";
     public static final String PROP_ANSWER_PINGS = "i2p.streaming.answerPings";
     /** all of these are @since 0.7.13 */
     public static final String PROP_ENABLE_ACCESS_LIST = "i2cp.enableAccessList";
@@ -377,6 +383,7 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
             setInboundBufferSize(opts.getInboundBufferSize());
             setCongestionAvoidanceGrowthRateFactor(opts.getCongestionAvoidanceGrowthRateFactor());
             setSlowStartGrowthRateFactor(opts.getSlowStartGrowthRateFactor());
+            setMaxSlowStartWindow(opts.getMaxSlowStartWindow());
             // handled in super()
             // not clear why added by jr 12/22/2005
             //setWriteTimeout(opts.getWriteTimeout());
@@ -418,6 +425,7 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
                                                       DEFAULT_CONGESTION_AVOIDANCE_GROWTH_RATE_FACTOR));
         setSlowStartGrowthRateFactor(getInt(opts, PROP_SLOW_START_GROWTH_RATE_FACTOR,
                                             DEFAULT_SLOW_START_GROWTH_RATE_FACTOR));
+        setMaxSlowStartWindow(getInt(opts, PROP_MAX_SLOW_START_WINDOW, ConnectionPacketHandler.MAX_SLOW_START_WINDOW));
         // overrides default in super()... why?
         //setConnectTimeout(getInt(opts, PROP_CONNECT_TIMEOUT, Connection.DISCONNECT_TIMEOUT));
         setAnswerPings(getBool(opts, PROP_ANSWER_PINGS, DEFAULT_ANSWER_PINGS));
@@ -478,6 +486,8 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
         if (opts.getProperty(PROP_CONGESTION_AVOIDANCE_GROWTH_RATE_FACTOR) != null)
             setCongestionAvoidanceGrowthRateFactor(getInt(opts, PROP_CONGESTION_AVOIDANCE_GROWTH_RATE_FACTOR,
                                                           DEFAULT_CONGESTION_AVOIDANCE_GROWTH_RATE_FACTOR));
+        if (opts.getProperty(PROP_MAX_SLOW_START_WINDOW) != null)
+            setMaxSlowStartWindow(getInt(opts, PROP_MAX_SLOW_START_WINDOW, ConnectionPacketHandler.MAX_SLOW_START_WINDOW));
         if (opts.getProperty(PROP_SLOW_START_GROWTH_RATE_FACTOR) != null)
             setSlowStartGrowthRateFactor(getInt(opts, PROP_SLOW_START_GROWTH_RATE_FACTOR,
                                                 DEFAULT_SLOW_START_GROWTH_RATE_FACTOR));
@@ -850,6 +860,15 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
         else
             _maxWindowSize = msgs; 
     }
+
+    /**
+     *  @return max window in slow start and after loss, in messages, no more than the max window
+     *  @since 0.9.72
+     */
+    int getMaxSlowStartWindow() { return Math.min(_maxSlowStartWindow, _maxWindowSize); }
+
+    /** @since 0.9.72 */
+    void setMaxSlowStartWindow(int msgs) { _maxSlowStartWindow = Math.max(MIN_WINDOW_SIZE, msgs); }
     
     /** 
      * how much data are we willing to accept in our buffer?

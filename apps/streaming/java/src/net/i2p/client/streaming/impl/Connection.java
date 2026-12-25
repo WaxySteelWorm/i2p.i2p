@@ -172,7 +172,7 @@ class Connection {
         _createdOn = _context.clock().now();
         _congestionWindowEnd = _options.getWindowSize()-1;
         _highestAckedThrough = -1;
-        _ssthresh = ConnectionPacketHandler.MAX_SLOW_START_WINDOW;
+        _ssthresh = _options.getMaxSlowStartWindow();
         _lastCongestionTime = -1;
         _lastCongestionHighestUnacked = -1;
         _lastReceivedOn = -1;
@@ -1521,8 +1521,8 @@ class Connection {
                     int oldssthresh = _ssthresh;
                     _ssthresh = Math.max(Math.round(_bwEstimator.getBandwidthEstimate() * _options.getMinRTT() * SSTHR_BW_FACTOR),
                                          MIN_SSTHR_TIMER_RETX);
-                    if (_ssthresh > ConnectionPacketHandler.MAX_SLOW_START_WINDOW)
-                        _ssthresh = ConnectionPacketHandler.MAX_SLOW_START_WINDOW;
+                    if (_ssthresh > _options.getMaxSlowStartWindow())
+                        _ssthresh = _options.getMaxSlowStartWindow();
                     _options.setWindowSize(1);
                     if (_log.shouldInfo())
                         _log.info("Congestion, resending packets (timer), oldest: " + oldest.getSequenceNum() + " (windowSize " + oldWindowSize
@@ -1732,8 +1732,8 @@ class Connection {
                                 int oldssthresh = _ssthresh;
                                 _ssthresh = Math.max(Math.round(_bwEstimator.getBandwidthEstimate() * _options.getMinRTT() * SSTHR_BW_FACTOR),
                                                      MIN_SSTHR_FAST_RETX);
-                                if (_ssthresh > ConnectionPacketHandler.MAX_SLOW_START_WINDOW)
-                                    _ssthresh = ConnectionPacketHandler.MAX_SLOW_START_WINDOW;
+                                if (_ssthresh > _options.getMaxSlowStartWindow())
+                                    _ssthresh = _options.getMaxSlowStartWindow();
                                 int wsize = _options.getWindowSize();
                                 if (_ssthresh < wsize)
                                     _options.setWindowSize(_ssthresh);
