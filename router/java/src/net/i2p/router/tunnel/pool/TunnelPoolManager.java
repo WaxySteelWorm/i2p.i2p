@@ -43,6 +43,7 @@ public class TunnelPoolManager implements TunnelManagerFacade {
     private final BuildExecutor _executor;
     private final BuildHandler _handler;
     private final TunnelPeerSelector _clientPeerSelector;
+    private final PeerLatency _peerLatency;
     private volatile boolean _isShutdown;
     private final int _numHandlerThreads;
 
@@ -56,7 +57,8 @@ public class TunnelPoolManager implements TunnelManagerFacade {
         
         _clientInboundPools = new ConcurrentHashMap<Hash, TunnelPool>(4);
         _clientOutboundPools = new ConcurrentHashMap<Hash, TunnelPool>(4);
-        _clientPeerSelector = new ClientPeerSelector(ctx);
+        _peerLatency = new PeerLatency();
+        _clientPeerSelector = new ClientPeerSelector(ctx, _peerLatency);
 
         ExploratoryPeerSelector selector = new ExploratoryPeerSelector(_context);
         TunnelPoolSettings inboundSettings = new TunnelPoolSettings(true);
@@ -94,6 +96,9 @@ public class TunnelPoolManager implements TunnelManagerFacade {
         ctx.statManager().createRateStat("tunnel.testAborted", "Tunnel test could not occur, since there weren't any tunnels to test with", "Tunnels", 
                                          RATES);
     }
+
+    /** @since 0.9.72 */
+    PeerLatency getPeerLatency() { return _peerLatency; }
 
     /**
      * Pick a random inbound exploratory tunnel.

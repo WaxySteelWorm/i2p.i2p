@@ -22,8 +22,19 @@ import net.i2p.util.ArraySet;
  */
 class ClientPeerSelector extends TunnelPeerSelector {
 
-    public ClientPeerSelector(RouterContext context) {
+    private final PeerLatency _latency;
+
+    /**
+     *  Number of fast peers to choose from for a 1-hop tunnel, by lowest tunnel test time.
+     *  Prefixed with inbound. or outbound. Default 1, i.e. random.
+     *  @since 0.9.72
+     */
+    private static final String PROP_LATENCY_CANDIDATES = "latencyCandidates";
+    private static final int MAX_LATENCY_CANDIDATES = 16;
+
+    public ClientPeerSelector(RouterContext context, PeerLatency latency) {
         super(context);
+        _latency = latency;
     }
 
     /**
@@ -89,7 +100,17 @@ class ClientPeerSelector extends TunnelPeerSelector {
                         return null;
                     }
                     // ANFP does not fall back to non-connected
-                    ctx.profileOrganizer().selectFastPeers(length, exclude, matches);
+                    int candidates = getLatencyCandidates(settings);
+                    if (candidates > 1) {
+                        Set<Hash> fast = new ArraySet<Hash>(candidates);
+                        ctx.profileOrganizer().selectFastPeers(candidates, exclude, fast);
+                        fast.remove(ctx.routerHash());
+                        Hash fastest = _latency.selectFastest(fast, ctx.clock().now());
+                        if (fastest != null)
+                            matches.add(fastest);
+                    } else {
+                        ctx.profileOrganizer().selectFastPeers(length, exclude, matches);
+                    }
                 }
                 matches.remove(ctx.routerHash());
                 rv = new ArrayList<Hash>(matches);
@@ -271,6 +292,16 @@ class ClientPeerSelector extends TunnelPeerSelector {
         if (isInbound && rv != null && rv.size() > 1)
             ctx.commSystem().exemptIncoming(rv.get(1));
         return rv;
+    }
+
+    private static int getLatencyCandidates(TunnelPoolSettings settings) {
+        String s = settings.getUnknownOptions().getProperty(PROP_LATENCY_CANDIDATES);
+        if (s != null) {
+            try {
+                return Math.max(1, Math.min(MAX_LATENCY_CANDIDATES, Integer.parseInt(s)));
+            } catch (NumberFormatException nfe) {}
+        }
+        return 1;
     }
 
     /**
