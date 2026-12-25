@@ -1520,7 +1520,7 @@ class Connection {
                     int oldWindowSize = _options.getWindowSize();
                     int oldssthresh = _ssthresh;
                     _ssthresh = Math.max(Math.round(_bwEstimator.getBandwidthEstimate() * _options.getMinRTT() * SSTHR_BW_FACTOR),
-                                         MIN_SSTHR_TIMER_RETX);
+                                         Math.max(MIN_SSTHR_TIMER_RETX, oldWindowSize * _options.getLossWindowPercent() / 100));
                     if (_ssthresh > ConnectionPacketHandler.MAX_SLOW_START_WINDOW)
                         _ssthresh = ConnectionPacketHandler.MAX_SLOW_START_WINDOW;
                     _options.setWindowSize(1);
@@ -1731,7 +1731,7 @@ class Connection {
                             if (_packet.getNumSends() == 1) {
                                 int oldssthresh = _ssthresh;
                                 _ssthresh = Math.max(Math.round(_bwEstimator.getBandwidthEstimate() * _options.getMinRTT() * SSTHR_BW_FACTOR),
-                                                     MIN_SSTHR_FAST_RETX);
+                                                     Math.max(MIN_SSTHR_FAST_RETX, oldWindowSize * _options.getLossWindowPercent() / 100));
                                 if (_ssthresh > ConnectionPacketHandler.MAX_SLOW_START_WINDOW)
                                     _ssthresh = ConnectionPacketHandler.MAX_SLOW_START_WINDOW;
                                 int wsize = _options.getWindowSize();
