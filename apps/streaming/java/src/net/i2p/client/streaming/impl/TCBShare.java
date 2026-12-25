@@ -88,10 +88,12 @@ class TCBShare {
         if (e == null || e.isExpired())
             return;
         final int rtt, rttDev, wdw;
+        final boolean limited;
         synchronized(e) {
             rtt = e.getRTT();
             rttDev = e.getRTTDev();
             wdw = e.getWindowSize();
+            limited = e._limited;
         }
         if (_log.shouldLog(Log.DEBUG)) {
             _log.debug("From cache: " +
@@ -103,6 +105,8 @@ class TCBShare {
                        " wdw: " + wdw );
         }
         opts.loadFromCache(rtt,rttDev,wdw);
+        if (limited && opts.getMaxWindowSize() > Connection.MAX_WINDOW_SIZE)
+            opts.setMaxWindowSize(Connection.MAX_WINDOW_SIZE);
     }
 
     /** store to cache */
@@ -132,6 +136,11 @@ class TCBShare {
                 e.setRTTDev(opts.getRTTDev());
             }
         }
+        if (opts.getMaxWindowSize() <= Connection.MAX_WINDOW_SIZE) {
+            synchronized(e) {
+                e._limited = true;
+            }
+        }
         if (_log.shouldLog(Log.DEBUG)) {
             _log.debug("To cache: " +
                        con.getSession().getMyDestination().calculateHash().toBase64().substring(0, 4) +
@@ -147,6 +156,8 @@ class TCBShare {
         int _rtt;
         int _wdw;
         int _rttDev;
+        /** the peer choked us above the standard max window */
+        boolean _limited;
         long _updated;
 
         public Entry(int ms, int wdw, int rttDev) {

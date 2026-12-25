@@ -244,7 +244,7 @@ class Connection {
                 int wsz = _options.getWindowSize();
                 if (_isChoked || unacked >= wsz ||
                     _activeResends.get() >= (wsz + 1) / 2 ||
-                    _lastSendId.get() - _highestAckedThrough >= Math.min(MAX_WINDOW_SIZE, 2 * wsz)) {
+                    _lastSendId.get() - _highestAckedThrough >= Math.min(Math.max(MAX_WINDOW_SIZE, _options.getMaxWindowSize()), 2 * wsz)) {
                     if (timeoutMs > 0) {
                         if (timeLeft <= 0) {
                             if (_log.shouldLog(Log.INFO))
@@ -1123,6 +1123,11 @@ class Connection {
                _log.warn("Choked changed to " + on + " on " + this);
         }
         if (on) {
+            if (_options.getMaxWindowSize() > MAX_WINDOW_SIZE) {
+                // Java receivers don't accept more, remember for the next connection
+                _options.setMaxWindowSize(MAX_WINDOW_SIZE);
+                _connectionManager.updateShareOpts(this);
+            }
             congestionOccurred();
             // https://en.wikipedia.org/wiki/Transmission_Control_Protocol
             // When a receiver advertises a window size of 0, the sender stops sending data and starts the persist timer.
