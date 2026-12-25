@@ -172,7 +172,7 @@ class Connection {
         _createdOn = _context.clock().now();
         _congestionWindowEnd = _options.getWindowSize()-1;
         _highestAckedThrough = -1;
-        _ssthresh = ConnectionPacketHandler.MAX_SLOW_START_WINDOW;
+        _ssthresh = _options.getMaxSlowStartWindow();
         _lastCongestionTime = -1;
         _lastCongestionHighestUnacked = -1;
         _lastReceivedOn = -1;
@@ -1519,10 +1519,7 @@ class Connection {
                 if (oldest.getNumSends() == 1) {
                     int oldWindowSize = _options.getWindowSize();
                     int oldssthresh = _ssthresh;
-                    _ssthresh = Math.max(Math.round(_bwEstimator.getBandwidthEstimate() * _options.getMinRTT() * SSTHR_BW_FACTOR),
-                                         MIN_SSTHR_TIMER_RETX);
-                    if (_ssthresh > ConnectionPacketHandler.MAX_SLOW_START_WINDOW)
-                        _ssthresh = ConnectionPacketHandler.MAX_SLOW_START_WINDOW;
+                    _ssthresh = getSSThreshAfterLoss(oldWindowSize, MIN_SSTHR_TIMER_RETX);
                     _options.setWindowSize(1);
                     if (_log.shouldInfo())
                         _log.info("Congestion, resending packets (timer), oldest: " + oldest.getSequenceNum() + " (windowSize " + oldWindowSize
@@ -1629,6 +1626,21 @@ class Connection {
         public String toString() { return "event on " + Connection.this.toString(); }
     }
     
+    private int getSSThreshAfterLoss(int window, int min) {
+        int bdp = Math.round(_bwEstimator.getBandwidthEstimate() * _options.getMinRTT() * SSTHR_BW_FACTOR);
+        return computeSSThresh(bdp, window, _options.getLossWindowPercent(), min, _options.getMaxSlowStartWindow());
+    }
+
+    /**
+     * @param bdp estimated bandwidth-delay product, in messages
+     * @param window at the time of loss, in messages
+     * @param percent of the window to keep, 0 to use the estimate only
+     */
+    static int computeSSThresh(int bdp, int window, int percent, int min, int max) {
+        int rv = Math.max(Math.max(bdp, window * percent / 100), min);
+        return Math.min(rv, max);
+    }
+
     /**
      * If we have been explicitly NACKed three times, retransmit the packet even if
      * there are other packets in flight.
@@ -1730,10 +1742,7 @@ class Connection {
                             _options.doubleRTO();
                             if (_packet.getNumSends() == 1) {
                                 int oldssthresh = _ssthresh;
-                                _ssthresh = Math.max(Math.round(_bwEstimator.getBandwidthEstimate() * _options.getMinRTT() * SSTHR_BW_FACTOR),
-                                                     MIN_SSTHR_FAST_RETX);
-                                if (_ssthresh > ConnectionPacketHandler.MAX_SLOW_START_WINDOW)
-                                    _ssthresh = ConnectionPacketHandler.MAX_SLOW_START_WINDOW;
+                                _ssthresh = getSSThreshAfterLoss(oldWindowSize, MIN_SSTHR_FAST_RETX);
                                 int wsize = _options.getWindowSize();
                                 if (_ssthresh < wsize)
                                     _options.setWindowSize(_ssthresh);
