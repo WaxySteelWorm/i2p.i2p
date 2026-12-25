@@ -198,6 +198,9 @@ public class TunnelPool {
             _settings.readFromProperties(TunnelPoolSettings.PREFIX_OUTBOUND_EXPLORATORY, props);
     }
     
+    /** @since 0.9.72 */
+    TunnelPoolManager getManager() { return _manager; }
+
     private long getLifetime() { return System.currentTimeMillis() - _started; }
     
     /**

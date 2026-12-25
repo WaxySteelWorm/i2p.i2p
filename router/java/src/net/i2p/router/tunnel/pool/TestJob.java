@@ -3,6 +3,7 @@ package net.i2p.router.tunnel.pool;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import net.i2p.crypto.SessionKeyManager;
+import net.i2p.data.Hash;
 import net.i2p.data.SessionTag;
 import net.i2p.data.i2np.DeliveryStatusMessage;
 import net.i2p.data.i2np.GarlicMessage;
@@ -202,9 +203,14 @@ class TestJob extends JobImpl {
     }
     
     private void noteSuccess(long ms, TunnelInfo tunnel) {
-        if (tunnel != null)
+        if (tunnel != null) {
             for (int i = 0; i < tunnel.getLength(); i++)
                 getContext().profileManager().tunnelTestSucceeded(tunnel.getPeer(i), ms);
+            if (tunnel.getLength() == 2 && !_pool.getSettings().isExploratory()) {
+                Hash peer = tunnel.getPeer(tunnel.isInbound() ? 0 : 1);
+                _pool.getManager().getPeerLatency().add(peer, ms, getContext().clock().now());
+            }
+        }
     }
     
     private void testFailed(long timeToFail) {
