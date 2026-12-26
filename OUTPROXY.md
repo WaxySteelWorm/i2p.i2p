@@ -1,0 +1,131 @@
+# Outproxy changes
+
+This branch is I2P with changes for our outproxy. The goal is fast downloads, video and page loads for people using it.
+Most of these changes are not in upstream I2P. After every I2P release they have to be carried over again, or the outproxy loses them.
+
+- Based on upstream master at 0a90fd578 (2.14.1 plus fixes, 2026-12-21)
+- Current version: 04a50f2ad
+- To list our changes, with `upstream` set to github.com/i2p/i2p.i2p: `git log --no-merges upstream/master..outproxy`
+
+## Overview
+
+| # | Change | Option | Result | Upstream |
+|---|---|---|---|---|
+| 1 | Use the configured ack delay | `initialAckDelay` | Pages 0.36 s faster for Java clients, 0.56 s for i2pd | Submitted, [i2p/i2p.i2p#355](https://github.com/i2p/i2p.i2p/pull/355) |
+| 2 | Larger window in slow start | `maxSlowStartWindow` | Downloads 1.28x as fast (64 to 128) | Ours, [record](https://github.com/WaxySteelWorm/i2p.i2p/pull/2) |
+| 3 | Keep part of the window after loss | `lossWindowPercent` | 1.13x | Ours, [record](https://github.com/WaxySteelWorm/i2p.i2p/pull/5) |
+| 4 | Detect lost packets by send time | none, always on | Java 1.09x alone, 1.51x with 5 | Ours, [record](https://github.com/WaxySteelWorm/i2p.i2p/pull/6) |
+| 5 | Request an ack for every packet | `requestAcks` | Java 1.24x | Ours, [record](https://github.com/WaxySteelWorm/i2p.i2p/pull/7) |
+| 6 | Window above 128 | `maxWindowSize` | i2pd 1.46x, Java 1.21x | Ours |
+| 7 | Detect Java clients | none, always on | Needed by 6 and 8 | Ours |
+| 8 | Another path after a timeout, Java clients only | `switchPath` | Java 1.19x, stalls over 5 s from 4.2% to 1.5% | Ours |
+| 9 | Prefer low-latency first hops | `latencyCandidates` | Pages about 0.15 to 0.3 s faster | Ours |
+
+Each result was measured on its own against the version without it, except where noted. They don't add up.
+
+## Settings
+
+The changes with an option do nothing until it is set. In the outproxy's tunnel config:
+
+```
+option.i2p.streaming.initialAckDelay=20
+option.i2p.streaming.maxSlowStartWindow=256
+option.i2p.streaming.lossWindowPercent=70
+option.i2p.streaming.requestAcks=true
+option.i2p.streaming.maxWindowSize=256
+option.i2p.streaming.switchPath=true
+option.inbound.latencyCandidates=8
+option.outbound.latencyCandidates=8
+```
+
+A stock build ignores options it doesn't know and gives no error. A missing change shows up only as a slower outproxy.
+
+Never set `switchPath` without `maxWindowSize` above 128. The window size is how the code tells the clients apart, so otherwise path switching applies to i2pd clients too and slows them by about 25%.
+
+The rest of the setup uses stock options: 1 hop, 16 tunnels each way plus 4 backup, `i2cp.leaseSetEncType=6,4`, `enableUniqueLocal=true`, and raised connection limits.
+
+## The changes
+
+Streaming classes are in `apps/streaming/java/src/net/i2p/client/streaming/impl/`, tunnel classes in `router/java/src/net/i2p/router/tunnel/pool/`.
+
+### 1. Use the configured ack delay
+Commit b220e21dd. `ConnectionOptions.update()`.
+Upstream ignores `initialAckDelay` on incoming connections and always waits up to 500 ms. One line copies the option.
+Once upstream has it, drop ours and keep the setting.
+
+### 2 and 3. Window in slow start and after loss
+Commit 149024c8e. `Connection`, `ConnectionOptions`.
+Upstream limits the window to 64 in slow start and after loss, which is too low for I2P's round trip times. `maxSlowStartWindow` raises that limit, up to `maxWindowSize`. `lossWindowPercent` keeps at least that share of the window after a loss.
+`getSSThreshAfterLoss()` replaces upstream's calculation in two places: the retransmit timer and the fast retransmit. If upstream changes its congestion control, look here first.
+
+### 4. Detect lost packets by send time
+Commit c72395faa. `Connection.resendLost()`, `PacketLocal.isLost()` and `fastRetransmit()`.
+When a packet is acked, packets sent well before it are treated as lost and sent again. This is similar to RFC 8985. Upstream needs three NACKs, and does it only once per packet. Java clients send few acks, so they waited for the timer.
+
+### 5. Request an ack for every packet
+Commit 950abe066. `Connection`, `ConnectionOptions`.
+Asks the client to ack without delay. Three places set `FLAG_DELAY_REQUESTED`: first send, timer resend and fast resend. The cost is more ack traffic.
+
+### 6. Window above 128
+Commits 92a80540e and 0a0684b48. `Connection.setChoked()`, `TCBShare`, `ConnectionManager`.
+i2pd accepts about 256 packets, Java accepts 128. We start at the configured maximum and go back to 128 if the client chokes us. `TCBShare` remembers those clients while they are active.
+`ConnectionOptions.setMaxWindowSize()` allows up to 256. That limit is upstream's.
+
+### 7. Detect Java clients
+Commit 04a50f2ad. `ConnectionPacketHandler`, `Connection.limitWindow()`.
+In an ack without data, i2pd sends a resend delay of 0 and Java sends 1. A client that sends more than 0 gets the 128 window from its first ack.
+Only plain acks can be used: i2pd's SYN and data packets carry other values. An earlier version used the SYN, took i2pd for Java and slowed i2pd clients to 1.72 Mbit/s.
+This depends on how both routers behave today, so check it after a release of either one.
+
+### 8. Another path after a timeout
+Commits 3d1b920a8 and 504b78c27. `Connection`, `PacketQueue`, `SendMessageOptions`, `OutboundClientMessageOneShotJob`.
+The router keeps one outbound tunnel and lease per client for about 10 minutes, even when that path is bad. After a retransmission timeout, streaming asks the router for another one.
+The request uses bit 0x0800 in the I2CP send flags. If upstream starts using that bit, move ours.
+Only for clients with a window of 128 or less, meaning Java. i2pd downloads were 0.74 times as fast with it.
+
+### 9. Prefer low-latency first hops
+Commit c99020080. `PeerLatency` (new), `ClientPeerSelector`, `TestJob`, `TunnelPool`, `TunnelPoolManager`.
+Takes that many fast peers and uses the one with the lowest average tunnel test time. 1-hop client tunnels only.
+This makes peer choice more predictable. That is fine for a public outproxy, but not for a normal user's router.
+
+## After a new I2P release
+
+The outproxy's router has updates turned off (`router.updateDisabled=true`), because an update would replace our build. Security fixes therefore only arrive when we do this:
+
+1. Fetch upstream and merge the release into a new branch made from `outproxy`.
+2. For each change above, check whether upstream now has it or has changed the same code. A merge without conflicts is not proof. Drop what upstream has.
+3. Build `i2p.jar`, `router.jar` and `streaming.jar` together. Change 8 touches all three, so never mix versions.
+4. Run the existing streaming tests.
+5. Check that the options made it into the build. Each command should print 1 or more:
+   ```
+   unzip -p streaming.jar net/i2p/client/streaming/impl/ConnectionOptions.class | grep -ac 'maxSlowStartWindow\|lossWindowPercent\|requestAcks\|switchPath'
+   unzip -p router.jar net/i2p/router/tunnel/pool/ClientPeerSelector.class | grep -ac latencyCandidates
+   unzip -l router.jar | grep -c PeerLatency
+   ```
+6. Install it on a test router and measure downloads with both Java and i2pd clients. Compare with the numbers below.
+7. Check client detection. With info logging for `net.i2p.client.streaming.impl.Connection`, "Limiting window on" should appear for Java clients and not for i2pd clients. Turn that logging off afterwards.
+8. Keep the old jars, then install at a quiet time. Clients can see failures for 7 to 10 minutes after a router restart.
+9. Update the base, version and results in this file.
+
+The current build is the 2.14.1 release with our classes replaced in the three jars. The streaming jar was built completely from this branch.
+
+## Results to compare with
+
+04a50f2ad, 2026-12-26, one hour of downloads, then 300 users at once. Test clients ran on the same server as the outproxy, so a user's own connection is not included.
+
+| | i2pd clients | Java clients |
+|---|---|---|
+| Average speed | 2.90 Mbit/s | 2.71 Mbit/s |
+| Plays 480p / 720p / 1080p without stalling | 79 / 50 / 22% | 90 / 59 / 7% |
+| Stalled over 5 s | 2% | under 1% |
+
+New page 1.96 s, reused connection 0.61 s (medians). With 300 users, 0.4% of requests failed.
+Speeds change with the network over the day, so compare builds side by side, with separate test clients for each.
+
+## Tried and dropped
+
+- Two paths at once for one download: the test build was unreliable.
+- Path switching for i2pd clients: 0.74 times as fast.
+- Path switching only after repeated loss: less gain for Java than after every timeout, and still slower for i2pd.
+- Keeping 90% of the window after loss: no clear gain over 70%.
+- Pacing alone, zero-hop tunnels and older encryption: no gain worth keeping.
