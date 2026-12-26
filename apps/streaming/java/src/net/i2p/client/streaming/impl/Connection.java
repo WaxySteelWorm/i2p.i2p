@@ -37,6 +37,8 @@ class Connection {
     private final AtomicLong _receiveStreamId = new AtomicLong();
     private volatile long _lastSendTime;
     private final AtomicLong _lastSendId;
+    /** when the most recently sent packet that was acked was sent */
+    private long _latestAckedSend;
     private final AtomicBoolean _resetReceived = new AtomicBoolean();
     private final AtomicLong _resetSentOn = new AtomicLong();
     private final AtomicBoolean _connected = new AtomicBoolean(true);
@@ -125,6 +127,9 @@ class Connection {
 
     /** Maximum number of packets to retransmit when the timer hits */
     private static final int MAX_RTX = 16;
+    /** max to resend per ack received */
+    private static final int MAX_LOST_RTX = 32;
+    private static final int MIN_REORDER_TIME = 50;
 
 /****
     public Connection(I2PAppContext ctx, ConnectionManager manager, SchedulerChooser chooser,
@@ -501,6 +506,35 @@ class Connection {
 *********/
     
     /**
+     *  Resend packets sent well before a packet that was acked, similar to RFC 8985.
+     *  Unlike the NACK count, this works with few acks and when the resent packet is lost too.
+     *  Caller must synch on _outboundPackets.
+     *
+     *  @param acked just acked, non-null
+     *  @since 0.9.72
+     */
+    private void resendLost(List<PacketLocal> acked) {
+        long now = _context.clock().now();
+        int minRTT = _options.getMinRTT();
+        for (PacketLocal p : acked) {
+            long sent = p.getLastSend();
+            // if resent, the ack could be for the first one
+            if (sent > _latestAckedSend && (p.getNumSends() == 1 || now - sent >= minRTT))
+                _latestAckedSend = sent;
+        }
+        // allow for some reordering
+        long sentBefore = _latestAckedSend - Math.max(minRTT / 4, MIN_REORDER_TIME);
+        int max = Math.min(2 + (2 * acked.size()), MAX_LOST_RTX);
+        for (PacketLocal p : _outboundPackets.values()) {
+            if (p.isLost(sentBefore)) {
+                p.fastRetransmit();
+                if (--max <= 0)
+                    break;
+            }
+        }
+    }
+
+    /**
      *  Process the acks and nacks received in a packet
      *  @return List of packets acked for the first time, or null if none
      */
@@ -589,6 +623,8 @@ class Connection {
                 _activeResends.set(0);
             }
             anyLeft = !_outboundPackets.isEmpty();
+            if (anyLeft && acked != null)
+                resendLost(acked);
             _outboundPackets.notifyAll();
             if ((acked != null) && (!acked.isEmpty()) ) {
                 _ackSinceCongestion.set(true);
