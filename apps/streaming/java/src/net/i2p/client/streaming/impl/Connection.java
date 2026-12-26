@@ -1554,7 +1554,7 @@ class Connection {
             // 1. Double RTO and backoff (RFC 6298 section 5.5 & 5.6)
             pushBackRTO(_options.doubleRTO());
 
-            if (_options.getSwitchPath() && _options.getMaxWindowSize() > MAX_WINDOW_SIZE)
+            if (_options.getSwitchPath() && _options.getMaxWindowSize() <= MAX_WINDOW_SIZE)
                 _switchPath.set(true);
 
             // 2. cut ssthresh to bandwidth estimate, window to 1

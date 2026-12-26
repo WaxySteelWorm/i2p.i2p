@@ -117,7 +117,7 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
     public static final String PROP_REQUEST_ACKS = "i2p.streaming.requestAcks";
     /**
      *  Use another outbound tunnel and lease after a retransmission timeout, default false.
-     *  Only for peers that accept a window above the standard maximum.
+     *  Only for peers limited to the standard maximum window.
      *  @since 0.9.72
      */
     public static final String PROP_SWITCH_PATH = "i2p.streaming.switchPath";
