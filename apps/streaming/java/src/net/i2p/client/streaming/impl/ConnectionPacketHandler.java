@@ -293,6 +293,9 @@ class ConnectionPacketHandler {
         } else {
             fastAck = ack(con, packet.getAckThrough(), packet.getNacks(), packet, isNew, choke);
         }
+        // i2pd always sends a resend delay of 0 in an ack, Java sends 1
+        if (ackOnly && packet.getResendDelay() > 0)
+            con.limitWindow();
         con.eventOccurred();
         if (fastAck && !choke) {
             if (!isNew) {

@@ -1167,11 +1167,7 @@ class Connection {
                _log.warn("Choked changed to " + on + " on " + this);
         }
         if (on) {
-            if (_options.getMaxWindowSize() > MAX_WINDOW_SIZE) {
-                // Java receivers don't accept more, remember for the next connection
-                _options.setMaxWindowSize(MAX_WINDOW_SIZE);
-                _connectionManager.setWindowLimited(this);
-            }
+            limitWindow();
             congestionOccurred();
             // https://en.wikipedia.org/wiki/Transmission_Control_Protocol
             // When a receiver advertises a window size of 0, the sender stops sending data and starts the persist timer.
@@ -1187,6 +1183,20 @@ class Connection {
         }
     }
     
+    /**
+     *  Java receivers don't accept more than the standard maximum window.
+     *  Remember it for the next connection.
+     *  @since 0.9.72
+     */
+    void limitWindow() {
+        if (_options.getMaxWindowSize() > MAX_WINDOW_SIZE) {
+            if (_log.shouldInfo())
+                _log.info("Limiting window on " + this);
+            _options.setMaxWindowSize(MAX_WINDOW_SIZE);
+            _connectionManager.setWindowLimited(this);
+        }
+    }
+
     /**
      *  Is the other side choking us?
      *  @return if choked
