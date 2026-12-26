@@ -129,3 +129,4 @@ Speeds change with the network over the day, so compare builds side by side, wit
 - Path switching only after repeated loss: less gain for Java than after every timeout, and still slower for i2pd.
 - Keeping 90% of the window after loss: no clear gain over 70%.
 - Pacing alone, zero-hop tunnels and older encryption: no gain worth keeping.
+- TCP BBR on the server instead of cubic: 0.97 times as fast [0.88, 1.07] in 1,744 downloads, no gain.
