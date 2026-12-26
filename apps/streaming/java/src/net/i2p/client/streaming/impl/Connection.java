@@ -421,6 +421,7 @@ class Connection {
                     packet.setFlag(Packet.FLAG_DELAY_REQUESTED);
                 } else if (packet.isFlagSet(Packet.FLAG_CLOSE) ||
                     _unchokesToSend.decrementAndGet() > 0 ||
+                    _options.getRequestAcks() ||
                     // the other end has no idea what our window size is, so
                     // help him out by requesting acks below the 1/3 point,
                     // if remaining < 3, and every 8 minimum.
@@ -1566,7 +1567,7 @@ class Connection {
                             _log.debug(Connection.this + " packet is choking " + packet);
                         packet.setOptionalDelay(Packet.SEND_DELAY_CHOKE);
                         packet.setFlag(Packet.FLAG_DELAY_REQUESTED);
-                    } else if (_unchokesToSend.decrementAndGet() > 0) {
+                    } else if (_unchokesToSend.decrementAndGet() > 0 || _options.getRequestAcks()) {
                         if (_log.shouldLog(Log.DEBUG))
                             _log.debug(Connection.this + " packet is unchoking " + packet);
                         // don't worry about wrapping around
@@ -1694,7 +1695,7 @@ class Connection {
                 if (_isChoking) {
                     _packet.setOptionalDelay(Packet.SEND_DELAY_CHOKE);
                     _packet.setFlag(Packet.FLAG_DELAY_REQUESTED);
-                } else if (_unchokesToSend.decrementAndGet() > 0) {
+                } else if (_unchokesToSend.decrementAndGet() > 0 || _options.getRequestAcks()) {
                     // don't worry about wrapping around
                     _packet.setOptionalDelay(0);
                     _packet.setFlag(Packet.FLAG_DELAY_REQUESTED);

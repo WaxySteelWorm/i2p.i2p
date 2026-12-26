@@ -23,6 +23,7 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
     private int _connectDelay;
     private boolean _fullySigned;
     private boolean _answerPings;
+    private boolean _requestAcks;
     private volatile int _windowSize;
     private int _receiveWindow;
     private int _profile;
@@ -102,6 +103,11 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
     public static final String PROP_CONGESTION_AVOIDANCE_GROWTH_RATE_FACTOR = "i2p.streaming.congestionAvoidanceGrowthRateFactor";
     public static final String PROP_SLOW_START_GROWTH_RATE_FACTOR = "i2p.streaming.slowStartGrowthRateFactor";
     public static final String PROP_ANSWER_PINGS = "i2p.streaming.answerPings";
+    /**
+     *  Request an ack without delay in every data packet, default false
+     *  @since 0.9.72
+     */
+    public static final String PROP_REQUEST_ACKS = "i2p.streaming.requestAcks";
     /** all of these are @since 0.7.13 */
     public static final String PROP_ENABLE_ACCESS_LIST = "i2cp.enableAccessList";
     public static final String PROP_ENABLE_BLACKLIST = "i2cp.enableBlackList";
@@ -382,6 +388,7 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
             //setWriteTimeout(opts.getWriteTimeout());
             //setReadTimeout(opts.getReadTimeout());
             setAnswerPings(opts.getAnswerPings());
+            setRequestAcks(opts.getRequestAcks());
             setDisableRejectLogging(opts.getDisableRejectLogging());
             initLists(opts);
             _maxConnsPerMinute = opts.getMaxConnsPerMinute();
@@ -421,6 +428,7 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
         // overrides default in super()... why?
         //setConnectTimeout(getInt(opts, PROP_CONNECT_TIMEOUT, Connection.DISCONNECT_TIMEOUT));
         setAnswerPings(getBool(opts, PROP_ANSWER_PINGS, DEFAULT_ANSWER_PINGS));
+        setRequestAcks(getBool(opts, PROP_REQUEST_ACKS, false));
         setDisableRejectLogging(getBool(opts, PROP_DISABLE_REJ_LOG, false));
         initLists(opts);
         _maxConnsPerMinute = getInt(opts, PROP_MAX_CONNS_MIN, 0);
@@ -486,6 +494,8 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
             setConnectTimeout(getInt(opts, PROP_CONNECT_TIMEOUT, Connection.DEFAULT_CONNECT_TIMEOUT));
         if (opts.getProperty(PROP_ANSWER_PINGS) != null)
             setAnswerPings(getBool(opts, PROP_ANSWER_PINGS, DEFAULT_ANSWER_PINGS));
+        if (opts.getProperty(PROP_REQUEST_ACKS) != null)
+            setRequestAcks(getBool(opts, PROP_REQUEST_ACKS, false));
         if (opts.getProperty(PROP_DISABLE_REJ_LOG) != null)
             setDisableRejectLogging(getBool(opts, PROP_DISABLE_REJ_LOG, false));
         initLists(opts);
@@ -546,6 +556,17 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
      */
     public boolean getAnswerPings() { return _answerPings; }
     public void setAnswerPings(boolean yes) { _answerPings = yes; }
+
+    /**
+     *  @return whether to request an ack without delay in every data packet
+     *  @since 0.9.72
+     */
+    boolean getRequestAcks() { return _requestAcks; }
+
+    /**
+     *  @since 0.9.72
+     */
+    void setRequestAcks(boolean yes) { _requestAcks = yes; }
     
     /**
      * Do we receive all traffic, or only traffic marked with I2PSession.PROTO_STREAMING (6) ?
