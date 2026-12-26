@@ -34,6 +34,7 @@ class PacketLocal extends Packet implements MessageOutputStream.WriteStatus {
     private long _cancelledOn;
     private final AtomicInteger _nackCount = new AtomicInteger();
     private volatile boolean _retransmitted;
+    private volatile boolean _resendPending;
     private volatile int _timeout;
     
     /** not bound to a connection */
@@ -94,6 +95,7 @@ class PacketLocal extends Packet implements MessageOutputStream.WriteStatus {
     public void incrementSends() { 
         _numSends.incrementAndGet();
         _lastSend = _context.clock().now();
+        _resendPending = false;
     }
     
     private void cancelResend() {
@@ -140,16 +142,31 @@ class PacketLocal extends Packet implements MessageOutputStream.WriteStatus {
     public Connection getConnection() { return _connection; }
 
     /**
+     *  @return true if last sent before the given time and not about to be resent
+     *  @since 0.9.72
+     */
+    boolean isLost(long sentBefore) {
+        return !_resendPending && _numSends.get() > 0 && _lastSend < sentBefore;
+    }
+
+    /**
+     *  @since 0.9.72
+     */
+    void fastRetransmit() {
+        _resendPending = true;
+        _connection.newResendPacketEvent(this).fastRetransmit();
+    }
+
+    /**
      *  Will force a fast restransmit on the 3rd call (FAST_RETRANSMIT_THRESHOLD)
      *  but only if it's the lowest unacked (see Connection.ResendPacketEvent)
      */
     public void incrementNACKs() { 
         final int cnt = _nackCount.incrementAndGet();
-        if (cnt >= Connection.FAST_RETRANSMIT_THRESHOLD && (!_retransmitted) &&
+        if (cnt >= Connection.FAST_RETRANSMIT_THRESHOLD && (!_retransmitted) && (!_resendPending) &&
             (_numSends.get() == 1 || _lastSend < _context.clock().now() - 4*1000)) {  // Don't fast retx if we recently resent it
             _retransmitted = true;
-            Connection.ResendPacketEvent evt = _connection.newResendPacketEvent(this);
-            evt.fastRetransmit();
+            fastRetransmit();
             // the predicate used to be '+', changing to '-' --zab
             
             if (_log.shouldLog(Log.DEBUG)) {
