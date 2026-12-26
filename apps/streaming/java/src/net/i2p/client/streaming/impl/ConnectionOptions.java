@@ -24,6 +24,7 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
     private boolean _fullySigned;
     private boolean _answerPings;
     private boolean _requestAcks;
+    private boolean _switchPath;
     private volatile int _windowSize;
     private int _receiveWindow;
     private int _profile;
@@ -114,6 +115,12 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
      *  @since 0.9.72
      */
     public static final String PROP_REQUEST_ACKS = "i2p.streaming.requestAcks";
+    /**
+     *  Use another outbound tunnel and lease after a retransmission timeout, default false.
+     *  Only for peers that accept a window above the standard maximum.
+     *  @since 0.9.72
+     */
+    public static final String PROP_SWITCH_PATH = "i2p.streaming.switchPath";
     /** all of these are @since 0.7.13 */
     public static final String PROP_ENABLE_ACCESS_LIST = "i2cp.enableAccessList";
     public static final String PROP_ENABLE_BLACKLIST = "i2cp.enableBlackList";
@@ -398,6 +405,7 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
             //setReadTimeout(opts.getReadTimeout());
             setAnswerPings(opts.getAnswerPings());
             setRequestAcks(opts.getRequestAcks());
+            setSwitchPath(opts.getSwitchPath());
             setDisableRejectLogging(opts.getDisableRejectLogging());
             initLists(opts);
             _maxConnsPerMinute = opts.getMaxConnsPerMinute();
@@ -440,6 +448,7 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
         //setConnectTimeout(getInt(opts, PROP_CONNECT_TIMEOUT, Connection.DISCONNECT_TIMEOUT));
         setAnswerPings(getBool(opts, PROP_ANSWER_PINGS, DEFAULT_ANSWER_PINGS));
         setRequestAcks(getBool(opts, PROP_REQUEST_ACKS, false));
+        setSwitchPath(getBool(opts, PROP_SWITCH_PATH, false));
         setDisableRejectLogging(getBool(opts, PROP_DISABLE_REJ_LOG, false));
         initLists(opts);
         _maxConnsPerMinute = getInt(opts, PROP_MAX_CONNS_MIN, 0);
@@ -511,6 +520,8 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
             setAnswerPings(getBool(opts, PROP_ANSWER_PINGS, DEFAULT_ANSWER_PINGS));
         if (opts.getProperty(PROP_REQUEST_ACKS) != null)
             setRequestAcks(getBool(opts, PROP_REQUEST_ACKS, false));
+        if (opts.getProperty(PROP_SWITCH_PATH) != null)
+            setSwitchPath(getBool(opts, PROP_SWITCH_PATH, false));
         if (opts.getProperty(PROP_DISABLE_REJ_LOG) != null)
             setDisableRejectLogging(getBool(opts, PROP_DISABLE_REJ_LOG, false));
         initLists(opts);
@@ -582,6 +593,16 @@ class ConnectionOptions extends I2PSocketOptionsImpl {
      *  @since 0.9.72
      */
     void setRequestAcks(boolean yes) { _requestAcks = yes; }
+
+    /**
+     *  @since 0.9.72
+     */
+    boolean getSwitchPath() { return _switchPath; }
+
+    /**
+     *  @since 0.9.72
+     */
+    void setSwitchPath(boolean yes) { _switchPath = yes; }
     
     /**
      * Do we receive all traffic, or only traffic marked with I2PSession.PROTO_STREAMING (6) ?

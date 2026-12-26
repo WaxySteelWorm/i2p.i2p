@@ -39,6 +39,7 @@ class Connection {
     private final AtomicLong _lastSendId;
     /** when the most recently sent packet that was acked was sent */
     private long _latestAckedSend;
+    private final AtomicBoolean _switchPath = new AtomicBoolean();
     private final AtomicBoolean _resetReceived = new AtomicBoolean();
     private final AtomicLong _resetSentOn = new AtomicLong();
     private final AtomicBoolean _connected = new AtomicBoolean(true);
@@ -506,6 +507,12 @@ class Connection {
     }
 *********/
     
+    /**
+     *  @return true once after a retransmission timeout
+     *  @since 0.9.72
+     */
+    boolean shouldSwitchPath() { return _switchPath.getAndSet(false); }
+
     /**
      *  Resend packets sent well before a packet that was acked, similar to RFC 8985.
      *  Unlike the NACK count, this works with few acks and when the resent packet is lost too.
@@ -1546,6 +1553,9 @@ class Connection {
 
             // 1. Double RTO and backoff (RFC 6298 section 5.5 & 5.6)
             pushBackRTO(_options.doubleRTO());
+
+            if (_options.getSwitchPath() && _options.getMaxWindowSize() > MAX_WINDOW_SIZE)
+                _switchPath.set(true);
 
             // 2. cut ssthresh to bandwidth estimate, window to 1
             List<PacketLocal> toResend = null;

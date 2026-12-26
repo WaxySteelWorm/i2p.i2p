@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
@@ -470,6 +471,10 @@ public class OutboundClientMessageOneShotJob extends JobImpl {
             return MessageStatusMessage.STATUS_SEND_FAILURE_BAD_LEASESET;
         }
 
+        Lease oldLease = null;
+        if (SendMessageOptions.getNewPath(_clientMessage.getFlags()))
+            oldLease = _cache.leaseCache.remove(_hashPair);
+
         // Use the same lease if it's still good
         // Even if _leaseSet changed, _leaseSet.getEncryptionKey() didn't...
             _lease = _cache.leaseCache.get(_hashPair);
@@ -523,6 +528,14 @@ public class OutboundClientMessageOneShotJob extends JobImpl {
             return MessageStatusMessage.STATUS_SEND_FAILURE_BAD_LEASESET;
         }
         
+        if (oldLease != null && leases.size() > 1) {
+            for (Iterator<Lease> iter = leases.iterator(); iter.hasNext(); ) {
+                Lease l = iter.next();
+                if (l.getTunnelId().equals(oldLease.getTunnelId()) && l.getGateway().equals(oldLease.getGateway()))
+                    iter.remove();
+            }
+        }
+
         // randomize the ordering (so leases with equal # of failures per next 
         // sort are randomly ordered)
         if (leases.size() > 1)
@@ -877,6 +890,10 @@ public class OutboundClientMessageOneShotJob extends JobImpl {
     private TunnelInfo selectOutboundTunnel(Destination to) {
         TunnelInfo tunnel;
         synchronized (_cache.tunnelCache) {
+            if (SendMessageOptions.getNewPath(_clientMessage.getFlags())) {
+                _cache.backloggedTunnelCache.remove(_hashPair);
+                _cache.tunnelCache.remove(_hashPair);
+            }
             /**
              * If old tunnel is valid and no longer backlogged, use it.
              * This prevents an active anonymity attack, where a peer could tell

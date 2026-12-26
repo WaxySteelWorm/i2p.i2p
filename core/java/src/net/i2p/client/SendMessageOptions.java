@@ -63,6 +63,9 @@ public class SendMessageOptions extends DateAndFlags {
     private static final int GUARANTEED_MASK = 0x0400;
     private static final int RELIABILITY_MASK = BEST_EFFORT_MASK | GUARANTEED_MASK;
 
+    /** @since 0.9.72 */
+    private static final int NEW_PATH_MASK = 0x0800;
+
     /** default true */
     public void setSendLeaseSet(boolean yes) {
         if (yes)
@@ -79,6 +82,25 @@ public class SendMessageOptions extends DateAndFlags {
     /** default true */
     public static boolean getSendLeaseSet(int flags) {
         return (flags & LS_MASK) == 0;
+    }
+
+    /**
+     *  Ask the router to pick another outbound tunnel and lease for this destination.
+     *  Default false.
+     *  @since 0.9.72
+     */
+    public void setNewPath(boolean yes) {
+        if (yes)
+            _flags |= NEW_PATH_MASK;
+        else
+            _flags &= ~NEW_PATH_MASK;
+    }
+
+    /**
+     *  @since 0.9.72
+     */
+    public static boolean getNewPath(int flags) {
+        return (flags & NEW_PATH_MASK) != 0;
     }
 
     /**

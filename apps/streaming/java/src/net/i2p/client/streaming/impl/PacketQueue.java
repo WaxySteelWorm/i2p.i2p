@@ -197,6 +197,8 @@ class PacketQueue implements SendMessageStatusListener, Closeable {
                     options.setTagThreshold(thresh);
                 }
             }
+            if (con != null && con.shouldSwitchPath())
+                options.setNewPath(true);
             I2PSession session = packet.getSession();
             if (listenForStatus) {
                 long id = session.sendMessage(packet.getTo(), buf, 0, size,
