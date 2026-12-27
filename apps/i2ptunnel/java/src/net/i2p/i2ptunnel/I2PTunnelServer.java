@@ -732,6 +732,14 @@ public class I2PTunnelServer extends I2PTunnelTask implements Runnable {
                 try {
                     Thread.sleep(500);
                 } catch (InterruptedException ie) {}
+            } catch (OutOfMemoryError oom) {
+                // unable to create native thread, drop this one and keep accepting
+                _log.logAlways(Log.WARN, "Out of threads, dropping incoming connection to " +
+                               remoteHost + ':' + remotePort + ": " + oom);
+                if (i2ps != null) try { i2ps.reset(); } catch (IOException ioe) {}
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException ie) {}
             }
         }
         if (_executor != null && !_executor.isTerminating() && !_executor.isShutdown())
@@ -826,7 +834,12 @@ public class I2PTunnelServer extends I2PTunnelTask implements Runnable {
                                            null, (I2PTunnelRunner.FailCallback) null);
             // run in the unlimited client pool
             //t.start();
-            _clientExecutor.execute(t);
+            try {
+                _clientExecutor.execute(t);
+            } catch (OutOfMemoryError oom) {
+                try { s.close(); } catch (IOException ioe) {}
+                throw oom;
+            }
 
             long afterHandle = getTunnel().getContext().clock().now();
             long timeToHandle = afterHandle - afterAccept;
