@@ -4,7 +4,7 @@ This branch is I2P with changes for our outproxy. The goal is fast downloads, vi
 Most of these changes are not in upstream I2P. After every I2P release they have to be carried over again, or the outproxy loses them.
 
 - Based on upstream master at 0a90fd578 (2.14.1 plus fixes, 2026-12-21)
-- Current version: 04a50f2ad
+- Current version: 04a50f2ad. Change 10 is newer and not installed yet.
 - To list our changes, with `upstream` set to github.com/i2p/i2p.i2p: `git log --no-merges upstream/master..outproxy`
 
 ## Overview
@@ -20,6 +20,7 @@ Most of these changes are not in upstream I2P. After every I2P release they have
 | 7 | Detect Java clients | none, always on | Needed by 6 and 8 | Ours |
 | 8 | Another path after a timeout, Java clients only | `switchPath` | Java 1.19x, stalls over 5 s from 4.2% to 1.5% | Ours |
 | 9 | Prefer low-latency first hops | `latencyCandidates` | Pages about 0.15 to 0.3 s faster | Ours |
+| 10 | Refresh the leaseset on a schedule | `leaseSetRefresh` | Longest gap 65 s instead of 381 s. Effect on users not measured yet | Ours |
 
 Each result was measured on its own against the version without it, except where noted. They don't add up.
 
@@ -36,6 +37,7 @@ option.i2p.streaming.maxWindowSize=256
 option.i2p.streaming.switchPath=true
 option.inbound.latencyCandidates=8
 option.outbound.latencyCandidates=8
+option.inbound.leaseSetRefresh=60
 ```
 
 A stock build ignores options it doesn't know and gives no error. A missing change shows up only as a slower outproxy.
@@ -88,6 +90,11 @@ Commit c99020080. `PeerLatency` (new), `ClientPeerSelector`, `TestJob`, `TunnelP
 Takes that many fast peers and uses the one with the lowest average tunnel test time. 1-hop client tunnels only.
 This makes peer choice more predictable. That is fine for a public outproxy, but not for a normal user's router.
 
+### 10. Refresh the leaseset on a schedule
+Commit 9a08fca74. `ClientConnectionRunner`, `TunnelPool`.
+For running the outproxy's key on two servers. Floodfills keep the newest leaseset, so the server that publishes most recently gets the new clients. Java only published when its tunnels changed, which left gaps of 6 to 7 minutes, and i2pd took over in between.
+The option is in seconds and needs LS2. The router checks every 10 seconds, so the real interval is a little longer. Not needed when only one server has the key.
+
 ## After a new I2P release
 
 The outproxy's router has updates turned off (`router.updateDisabled=true`), because an update would replace our build. Security fixes therefore only arrive when we do this:
@@ -101,6 +108,7 @@ The outproxy's router has updates turned off (`router.updateDisabled=true`), bec
    unzip -p streaming.jar net/i2p/client/streaming/impl/ConnectionOptions.class | grep -ac 'maxSlowStartWindow\|lossWindowPercent\|requestAcks\|switchPath'
    unzip -p router.jar net/i2p/router/tunnel/pool/ClientPeerSelector.class | grep -ac latencyCandidates
    unzip -l router.jar | grep -c PeerLatency
+   unzip -p router.jar net/i2p/router/client/ClientConnectionRunner.class | grep -ac leaseSetRefresh
    ```
 6. Install it on a test router and measure downloads with both Java and i2pd clients. Compare with the numbers below.
 7. Check client detection. With info logging for `net.i2p.client.streaming.impl.Connection`, "Limiting window on" should appear for Java clients and not for i2pd clients. Turn that logging off afterwards.
