@@ -11,7 +11,7 @@ Most of these changes are not in upstream I2P. After every I2P release they have
 
 | # | Change | Option | Result | Upstream |
 |---|---|---|---|---|
-| 1 | Use the configured ack delay | `initialAckDelay` | Pages 0.36 s faster for Java clients, 0.56 s for i2pd | Submitted, [i2p/i2p.i2p#355](https://github.com/i2p/i2p.i2p/pull/355) |
+| 1 | Use the configured ack delay | `initialAckDelay` | Pages 0.36 s faster for Java clients, 0.56 s for i2pd | Merged on 2026-12-26, [i2p/i2p.i2p#355](https://github.com/i2p/i2p.i2p/pull/355) |
 | 2 | Larger window in slow start | `maxSlowStartWindow` | Downloads 1.28x as fast (64 to 128) | Ours, [record](https://github.com/WaxySteelWorm/i2p.i2p/pull/2) |
 | 3 | Keep part of the window after loss | `lossWindowPercent` | 1.13x | Ours, [record](https://github.com/WaxySteelWorm/i2p.i2p/pull/5) |
 | 4 | Detect lost packets by send time | none, always on | Java 1.09x alone, 1.51x with 5 | Ours, [record](https://github.com/WaxySteelWorm/i2p.i2p/pull/6) |
@@ -21,6 +21,9 @@ Most of these changes are not in upstream I2P. After every I2P release they have
 | 8 | Another path after a timeout, Java clients only | `switchPath` | Java 1.19x, stalls over 5 s from 4.2% to 1.5% | Ours |
 | 9 | Prefer low-latency first hops | `latencyCandidates` | Pages about 0.15 to 0.3 s faster | Ours |
 | 10 | Refresh the leaseset on a schedule | `leaseSetRefresh` | Longest gap 68 s instead of 381 s, but no more clients on the new server: 3 of 44 lookups, 3 of 48 before | Ours |
+| 11 | Prefer outbound peers that lose little | `maxLossPercent` | Downloads 1.26x [1.07, 1.48], under 60 KB/s from 22% to 13% | Ours |
+
+Download results for changes 2 to 8 used test data that compresses well, and I2P compresses, so the speeds are too high. With random data, our streaming settings together were 1.70x as fast as stock [1.45, 2.01] for i2pd clients. Change 9 made no difference to downloads. Always test with random data.
 
 Each result was measured on its own against the version without it, except where noted. They don't add up.
 
@@ -38,6 +41,7 @@ option.i2p.streaming.switchPath=true
 option.inbound.latencyCandidates=8
 option.outbound.latencyCandidates=8
 option.inbound.leaseSetRefresh=60
+option.outbound.maxLossPercent=10
 ```
 
 A stock build ignores options it doesn't know and gives no error. A missing change shows up only as a slower outproxy.
@@ -96,19 +100,29 @@ For running the outproxy's key on two servers. Floodfills keep the newest leases
 It does not give an even split. An i2pd server publishes up to every 20 seconds as its tunnels change, and Java at most every 60. Don't lower that: floodfills only flood 3 updates per key in 90 seconds.
 The option is in seconds and needs LS2. The router checks every 10 seconds, so the real interval is a little longer. Not needed when only one server has the key.
 
+### 11. Prefer outbound peers that lose little
+Commit 946bec3a9. `PeerLoss` (new), `ClientPeerSelector`, `TunnelPool`, `TunnelPoolManager`, `TunnelManagerFacade`, `OutboundClientMessageOneShotJob`, `SendMessageOptions`, `PacketQueue`.
+Some peers answer tunnel tests as fast as the rest but drop much of the data. One gave 27 KB/s where others gave 190 to 240.
+Streaming marks messages it sends again, and the router counts them per first hop. Peers over `maxLossPercent` are avoided, for new tunnels and for traffic already on them. Three of four new tunnels use a peer at 60% of the limit or less, the fastest of up to `latencyCandidates` of them. The rest go to others so that they get a chance. A peer needs 1000 recent messages before it is judged, and the counts halve in about 14 minutes.
+Only avoiding bad peers was not enough: 1.12x [0.89, 1.40]. Choosing good ones without looking at latency gave 1.31x [1.07, 1.60] but a first byte 0.18 s later.
+Set it on the outbound side. 1-hop tunnels only. The mark uses bit 0x1000 in the I2CP send flags. If upstream starts using that bit, move ours.
+Like change 9, this is fine for a public outproxy, but not for a normal user's router.
+
 ## After a new I2P release
 
 The outproxy's router has updates turned off (`router.updateDisabled=true`), because an update would replace our build. Security fixes therefore only arrive when we do this:
 
 1. Fetch upstream and merge the release into a new branch made from `outproxy`.
 2. For each change above, check whether upstream now has it or has changed the same code. A merge without conflicts is not proof. Drop what upstream has.
-3. Build `i2p.jar`, `router.jar` and `streaming.jar` together. Change 8 touches all three, so never mix versions.
+3. Build `i2p.jar`, `router.jar` and `streaming.jar` together. Changes 8 and 11 touch all three, so never mix versions.
 4. Run the existing streaming tests.
 5. Check that the options made it into the build. Each command should print 1 or more:
    ```
    unzip -p streaming.jar net/i2p/client/streaming/impl/ConnectionOptions.class | grep -ac 'maxSlowStartWindow\|lossWindowPercent\|requestAcks\|switchPath'
    unzip -p router.jar net/i2p/router/tunnel/pool/ClientPeerSelector.class | grep -ac latencyCandidates
    unzip -l router.jar | grep -c PeerLatency
+   unzip -l router.jar | grep -c PeerLoss
+   unzip -p router.jar net/i2p/router/tunnel/pool/TunnelPool.class | grep -ac maxLossPercent
    unzip -p router.jar net/i2p/router/client/ClientConnectionRunner.class | grep -ac leaseSetRefresh
    ```
 6. Install it on a test router and measure downloads with both Java and i2pd clients. Compare with the numbers below.
@@ -138,4 +152,5 @@ Speeds change with the network over the day, so compare builds side by side, wit
 - Path switching only after repeated loss: less gain for Java than after every timeout, and still slower for i2pd.
 - Keeping 90% of the window after loss: no clear gain over 70%.
 - Pacing alone, zero-hop tunnels and older encryption: no gain worth keeping.
+- Not asking peers for a bandwidth allowance: 1.00x [0.74, 1.39] with random data.
 - TCP BBR on the server instead of cubic: 0.97 times as fast [0.88, 1.07] in 1,744 downloads, no gain.
