@@ -4,7 +4,7 @@ This branch is I2P with changes for our outproxy. The goal is fast downloads, vi
 Most of these changes are not in upstream I2P. After every I2P release they have to be carried over again, or the outproxy loses them.
 
 - Based on upstream master at 0a90fd578 (2.14.1 plus fixes, 2026-12-21)
-- Current version: 04a50f2ad. Change 10 is newer and not installed yet.
+- Current version: 9a08fca74 (04a50f2ad plus change 10)
 - To list our changes, with `upstream` set to github.com/i2p/i2p.i2p: `git log --no-merges upstream/master..outproxy`
 
 ## Overview
@@ -20,7 +20,7 @@ Most of these changes are not in upstream I2P. After every I2P release they have
 | 7 | Detect Java clients | none, always on | Needed by 6 and 8 | Ours |
 | 8 | Another path after a timeout, Java clients only | `switchPath` | Java 1.19x, stalls over 5 s from 4.2% to 1.5% | Ours |
 | 9 | Prefer low-latency first hops | `latencyCandidates` | Pages about 0.15 to 0.3 s faster | Ours |
-| 10 | Refresh the leaseset on a schedule | `leaseSetRefresh` | Longest gap 65 s instead of 381 s. Effect on users not measured yet | Ours |
+| 10 | Refresh the leaseset on a schedule | `leaseSetRefresh` | Longest gap 68 s instead of 381 s, but no more clients on the new server: 3 of 44 lookups, 3 of 48 before | Ours |
 
 Each result was measured on its own against the version without it, except where noted. They don't add up.
 
@@ -93,6 +93,7 @@ This makes peer choice more predictable. That is fine for a public outproxy, but
 ### 10. Refresh the leaseset on a schedule
 Commit 9a08fca74. `ClientConnectionRunner`, `TunnelPool`.
 For running the outproxy's key on two servers. Floodfills keep the newest leaseset, so the server that publishes most recently gets the new clients. Java only published when its tunnels changed, which left gaps of 6 to 7 minutes, and i2pd took over in between.
+It does not give an even split. An i2pd server publishes up to every 20 seconds as its tunnels change, and Java at most every 60. Don't lower that: floodfills only flood 3 updates per key in 90 seconds.
 The option is in seconds and needs LS2. The router checks every 10 seconds, so the real interval is a little longer. Not needed when only one server has the key.
 
 ## After a new I2P release
