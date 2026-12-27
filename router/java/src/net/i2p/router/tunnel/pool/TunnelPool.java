@@ -26,6 +26,7 @@ import net.i2p.stat.Rate;
 import net.i2p.stat.RateAverages;
 import net.i2p.stat.RateStat;
 import net.i2p.util.Log;
+import net.i2p.util.SimpleTimer2;
 
 /**
  *  A group of tunnels for the router or a particular client, in a single direction.
@@ -49,8 +50,10 @@ public class TunnelPool {
     private final String _rateName;
     private final long _firstInstalled;
     private final AtomicInteger _consecutiveBuildTimeouts = new AtomicInteger();
+    private RefreshTimer _refreshTimer;
 
     private static final int TUNNEL_LIFETIME = 10*60*1000;
+    private static final long REFRESH_CHECK_TIME = 10*1000;
     /** if less than one success in this many, reduce quantity (exploratory only) */
     private static final int BUILD_TRIES_QUANTITY_OVERRIDE = 12;
     /** if less than one success in this many, reduce length (exploratory only) */
@@ -120,6 +123,11 @@ public class TunnelPool {
 
             if (ls != null)
                 requestLeaseSet(ls);
+            // the client runner checks if it's time
+            if (_refreshTimer == null && _settings.getUnknownOptions().containsKey("leaseSetRefresh")) {
+                _refreshTimer = new RefreshTimer();
+                _refreshTimer.schedule(REFRESH_CHECK_TIME);
+            }
         }
         _context.statManager().createRequiredRateStat(_rateName,
                                "Tunnel Bandwidth (Bytes/sec)", "Tunnels", 
@@ -130,6 +138,10 @@ public class TunnelPool {
         if (_log.shouldLog(Log.WARN))
             _log.warn(toString() + ": Shutdown called");
         _alive = false;
+        if (_refreshTimer != null) {
+            _refreshTimer.cancel();
+            _refreshTimer = null;
+        }
         _context.statManager().removeRateStat(_rateName);
         synchronized (_inProgress) {
             _inProgress.clear();
@@ -705,6 +717,18 @@ public class TunnelPool {
             if (ls != null) {
                 requestLeaseSet(ls);
             }
+        }
+    }
+
+    /** @since 0.9.72 */
+    private class RefreshTimer extends SimpleTimer2.TimedEvent {
+        public RefreshTimer() { super(_context.simpleTimer2()); }
+
+        public void timeReached() {
+            if (!_alive)
+                return;
+            refreshLeaseSet();
+            schedule(REFRESH_CHECK_TIME);
         }
     }
 

@@ -34,6 +34,7 @@ import net.i2p.data.Destination;
 import net.i2p.data.EncryptedLeaseSet;
 import net.i2p.data.Hash;
 import net.i2p.data.LeaseSet;
+import net.i2p.data.LeaseSet2;
 import net.i2p.data.Payload;
 import net.i2p.data.i2cp.DisconnectMessage;
 import net.i2p.data.i2cp.I2CPMessage;
@@ -116,6 +117,7 @@ class ClientConnectionRunner {
     // If this is too low and wraps around, I2CP VerifyUsage could delete the wrong message,
     // e.g. on local access
     private static final int MAX_MESSAGE_ID = 0x4000000;
+    private static final String PROP_LEASESET_REFRESH = "inbound.leaseSetRefresh";
 
     private static final int MAX_LEASE_FAILS = 5;
     private static final int BUF_SIZE = 32*1024;
@@ -934,6 +936,27 @@ class ClientConnectionRunner {
     }
         
     /**
+     *  Is it time for a new leaseset even if the leases are the same?
+     *  For a destination on more than one router, as floodfills keep the newest one.
+     *  The option is in seconds, default 0 (disabled).
+     *  @since 0.9.72
+     */
+    private boolean shouldRefresh(SessionParams sp, LeaseSet current) {
+        if (sp.config == null || !(current instanceof LeaseSet2))
+            return false;
+        String s = sp.config.getOptions().getProperty(PROP_LEASESET_REFRESH);
+        if (s == null)
+            return false;
+        try {
+            int refresh = Integer.parseInt(s);
+            return refresh > 0 &&
+                   _context.clock().now() - ((LeaseSet2) current).getPublished() >= refresh * 1000L;
+        } catch (NumberFormatException nfe) {
+            return false;
+        }
+    }
+
+    /**
      * Request that a particular client authorize the Leases contained in the 
      * LeaseSet, after which the onCreateJob is queued up.  If that doesn't occur
      * within the timeout specified, queue up the onFailedJob.  This call does not
@@ -981,7 +1004,8 @@ class ClientConnectionRunner {
             current = sp.currentLeaseSet;
             // Skip this check for meta, for now, TODO
             if (current != null && current.getLeaseCount() == leases &&
-                current.getType() != DatabaseEntry.KEY_TYPE_META_LS2) {
+                current.getType() != DatabaseEntry.KEY_TYPE_META_LS2 &&
+                !shouldRefresh(sp, current)) {
                 for (int i = 0; i < leases; i++) {
                     if (! current.getLease(i).getTunnelId().equals(set.getLease(i).getTunnelId()))
                         break;
