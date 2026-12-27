@@ -1,7 +1,6 @@
 package net.i2p.router.tunnel.pool;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -24,7 +23,6 @@ import net.i2p.util.ArraySet;
 class ClientPeerSelector extends TunnelPeerSelector {
 
     private final PeerLatency _latency;
-    private final PeerLoss _loss;
 
     /**
      *  Number of fast peers to choose from for a 1-hop tunnel, by lowest tunnel test time.
@@ -34,10 +32,9 @@ class ClientPeerSelector extends TunnelPeerSelector {
     private static final String PROP_LATENCY_CANDIDATES = "latencyCandidates";
     private static final int MAX_LATENCY_CANDIDATES = 16;
 
-    public ClientPeerSelector(RouterContext context, PeerLatency latency, PeerLoss loss) {
+    public ClientPeerSelector(RouterContext context, PeerLatency latency) {
         super(context);
         _latency = latency;
-        _loss = loss;
     }
 
     /**
@@ -104,23 +101,10 @@ class ClientPeerSelector extends TunnelPeerSelector {
                     }
                     // ANFP does not fall back to non-connected
                     int candidates = getLatencyCandidates(settings);
-                    Hash good = isInbound ? null : selectGood(settings, exclude);
-                    if (good != null) {
-                        matches.add(good);
-                    } else if (candidates > 1) {
+                    if (candidates > 1) {
                         Set<Hash> fast = new ArraySet<Hash>(candidates);
                         ctx.profileOrganizer().selectFastPeers(candidates, exclude, fast);
                         fast.remove(ctx.routerHash());
-                        if (!isInbound) {
-                            int max = TunnelPool.getMaxLossPercent(settings);
-                            Set<Hash> ok = new ArraySet<Hash>(candidates);
-                            for (Hash h : fast) {
-                                if (!_loss.isLossy(h, max))
-                                    ok.add(h);
-                            }
-                            if (!ok.isEmpty())
-                                fast = ok;
-                        }
                         Hash fastest = _latency.selectFastest(fast, ctx.clock().now());
                         if (fastest != null)
                             matches.add(fastest);
@@ -308,32 +292,6 @@ class ClientPeerSelector extends TunnelPeerSelector {
         if (isInbound && rv != null && rv.size() > 1)
             ctx.commSystem().exemptIncoming(rv.get(1));
         return rv;
-    }
-
-    /**
-     *  Three times out of four, look at a few random peers that recently carried our data well,
-     *  and pick the one with the lowest latency. The rest of the time others get a chance.
-     *
-     *  @return null if the maxLossPercent option is not set or there is no such peer
-     *  @since 0.9.72
-     */
-    private Hash selectGood(TunnelPoolSettings settings, Set<Hash> exclude) {
-        int max = TunnelPool.getMaxLossPercent(settings);
-        if (max <= 0 || ctx.random().nextInt(4) == 0)
-            return null;
-        List<Hash> good = _loss.getGood(max * 6 / 10);
-        Collections.shuffle(good, ctx.random());
-        int candidates = getLatencyCandidates(settings);
-        List<Hash> rv = new ArrayList<Hash>(candidates);
-        for (Hash h : good) {
-            if (!h.equals(ctx.routerHash()) && !exclude.contains(h) &&
-                ctx.commSystem().isEstablished(h) && ctx.profileOrganizer().isSelectable(h)) {
-                rv.add(h);
-                if (rv.size() >= candidates)
-                    break;
-            }
-        }
-        return _latency.selectFastest(rv, ctx.clock().now());
     }
 
     private static int getLatencyCandidates(TunnelPoolSettings settings) {

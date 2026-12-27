@@ -245,7 +245,7 @@ public class TunnelPool {
                         TunnelInfo info = _tunnels.get(_lastSelectedIdx);
                         if (info.getLength() > 1 && info.getExpiration() > now) {
                             // avoid outbound tunnels where the 1st hop is backlogged
-                            if (_settings.isInbound() || !(isLossy(info) || _context.commSystem().isBacklogged(info.getPeer(1)))) {
+                            if (_settings.isInbound() || !_context.commSystem().isBacklogged(info.getPeer(1))) {
                                 return info;
                             } else {
                                 backloggedTunnel = info;
@@ -290,46 +290,6 @@ public class TunnelPool {
             return null;
     }
     
-    /**
-     *  @return true for an outbound tunnel where the 1st hop is over the maxLossPercent option
-     *  @since 0.9.72
-     */
-    private boolean isLossy(TunnelInfo info) {
-        if (_settings.isInbound() || info.getLength() != 2)
-            return false;
-        return _manager.getPeerLoss().isLossy(info.getPeer(1), getMaxLossPercent(_settings));
-    }
-
-    /**
-     *  @return true if the tunnel is lossy and there is a better one in the pool
-     *  @since 0.9.72
-     */
-    boolean shouldReplace(TunnelInfo tunnel) {
-        if (!isLossy(tunnel))
-            return false;
-        long now = _context.clock().now();
-        for (TunnelInfo info : listTunnels()) {
-            if (info.getLength() > 1 && info.getExpiration() > now && !isLossy(info) &&
-                !_context.commSystem().isBacklogged(info.getPeer(1)))
-                return true;
-        }
-        return false;
-    }
-
-    /**
-     *  @return 0 if not set
-     *  @since 0.9.72
-     */
-    static int getMaxLossPercent(TunnelPoolSettings settings) {
-        String s = settings.getUnknownOptions().getProperty("maxLossPercent");
-        if (s != null) {
-            try {
-                return Integer.parseInt(s);
-            } catch (NumberFormatException nfe) {}
-        }
-        return 0;
-    }
-
     /**
      * Return the tunnel from the pool that is XOR-closet to the target.
      * By using this instead of the random selectTunnel(),

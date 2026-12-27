@@ -44,9 +44,6 @@ public class TunnelPoolManager implements TunnelManagerFacade {
     private final BuildHandler _handler;
     private final TunnelPeerSelector _clientPeerSelector;
     private final PeerLatency _peerLatency;
-    private final PeerLoss _peerLoss;
-    /** smaller messages are mostly acks, which are not sent again */
-    private static final int MIN_LOSS_SIZE = 1000;
     private volatile boolean _isShutdown;
     private final int _numHandlerThreads;
 
@@ -61,8 +58,7 @@ public class TunnelPoolManager implements TunnelManagerFacade {
         _clientInboundPools = new ConcurrentHashMap<Hash, TunnelPool>(4);
         _clientOutboundPools = new ConcurrentHashMap<Hash, TunnelPool>(4);
         _peerLatency = new PeerLatency();
-        _peerLoss = new PeerLoss(ctx);
-        _clientPeerSelector = new ClientPeerSelector(ctx, _peerLatency, _peerLoss);
+        _clientPeerSelector = new ClientPeerSelector(ctx, _peerLatency);
 
         ExploratoryPeerSelector selector = new ExploratoryPeerSelector(_context);
         TunnelPoolSettings inboundSettings = new TunnelPoolSettings(true);
@@ -103,23 +99,6 @@ public class TunnelPoolManager implements TunnelManagerFacade {
 
     /** @since 0.9.72 */
     PeerLatency getPeerLatency() { return _peerLatency; }
-
-    /** @since 0.9.72 */
-    PeerLoss getPeerLoss() { return _peerLoss; }
-
-    /** @since 0.9.72 */
-    @Override
-    public void messageSent(TunnelInfo tunnel, int size) {
-        if (size >= MIN_LOSS_SIZE && tunnel.getLength() == 2)
-            _peerLoss.sent(tunnel.getPeer(1), _context.clock().now());
-    }
-
-    /** @since 0.9.72 */
-    @Override
-    public void messageLost(TunnelInfo tunnel, int size) {
-        if (size >= MIN_LOSS_SIZE && tunnel.getLength() == 2)
-            _peerLoss.lost(tunnel.getPeer(1), _context.clock().now());
-    }
 
     /**
      * Pick a random inbound exploratory tunnel.
@@ -366,7 +345,7 @@ public class TunnelPoolManager implements TunnelManagerFacade {
             pool = _clientOutboundPools.get(client); 
         if (pool == null)
             return false;
-        return pool.listTunnels().contains(tunnel) && !pool.shouldReplace(tunnel);
+        return pool.listTunnels().contains(tunnel);
     }
 
     /** exploratory */

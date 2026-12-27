@@ -202,16 +202,4 @@ public interface TunnelManagerFacade extends Service {
 
     /** @since 0.8.13 */
     public void fail(Hash peer);
-
-    /**
-     *  A client message was sent through this outbound tunnel.
-     *  @since 0.9.72
-     */
-    default void messageSent(TunnelInfo tunnel, int size) {}
-
-    /**
-     *  A client message sent through this outbound tunnel was presumed lost.
-     *  @since 0.9.72
-     */
-    default void messageLost(TunnelInfo tunnel, int size) {}
 }

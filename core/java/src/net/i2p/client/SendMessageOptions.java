@@ -65,8 +65,6 @@ public class SendMessageOptions extends DateAndFlags {
 
     /** @since 0.9.72 */
     private static final int NEW_PATH_MASK = 0x0800;
-    /** @since 0.9.72 */
-    private static final int RESEND_MASK = 0x1000;
 
     /** default true */
     public void setSendLeaseSet(boolean yes) {
@@ -103,25 +101,6 @@ public class SendMessageOptions extends DateAndFlags {
      */
     public static boolean getNewPath(int flags) {
         return (flags & NEW_PATH_MASK) != 0;
-    }
-
-    /**
-     *  Tell the router that this message was sent before and is presumed lost.
-     *  Default false.
-     *  @since 0.9.72
-     */
-    public void setResend(boolean yes) {
-        if (yes)
-            _flags |= RESEND_MASK;
-        else
-            _flags &= ~RESEND_MASK;
-    }
-
-    /**
-     *  @since 0.9.72
-     */
-    public static boolean getResend(int flags) {
-        return (flags & RESEND_MASK) != 0;
     }
 
     /**
