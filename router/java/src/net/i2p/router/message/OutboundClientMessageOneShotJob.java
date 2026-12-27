@@ -860,6 +860,7 @@ public class OutboundClientMessageOneShotJob extends JobImpl {
             // as we do in e.g. build handler.
             // Nor do we ever send a STATUS_SEND_BEST_EFFORT_SUCCESS (when no selector)
             getContext().tunnelDispatcher().dispatchOutbound(_msg, _outTunnel.getSendTunnelId(0), _lease.getTunnelId(), _lease.getGateway());
+            getContext().tunnelManager().messageSent(_outTunnel, _clientMessageSize);
             long dispatchSendTime = getContext().clock().now() - before; 
             //if (_log.shouldLog(Log.INFO))
             //    _log.info(OutboundClientMessageOneShotJob.this.getJobId() +
@@ -890,6 +891,11 @@ public class OutboundClientMessageOneShotJob extends JobImpl {
     private TunnelInfo selectOutboundTunnel(Destination to) {
         TunnelInfo tunnel;
         synchronized (_cache.tunnelCache) {
+            if (SendMessageOptions.getResend(_clientMessage.getFlags())) {
+                tunnel = _cache.tunnelCache.get(_hashPair);
+                if (tunnel != null)
+                    getContext().tunnelManager().messageLost(tunnel, _clientMessageSize);
+            }
             if (SendMessageOptions.getNewPath(_clientMessage.getFlags())) {
                 _cache.backloggedTunnelCache.remove(_hashPair);
                 _cache.tunnelCache.remove(_hashPair);
