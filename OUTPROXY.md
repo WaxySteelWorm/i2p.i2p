@@ -46,7 +46,9 @@ A stock build ignores options it doesn't know and gives no error. A missing chan
 
 Never set `switchPath` without `maxWindowSize` above 128. The window size is how the code tells the clients apart, so otherwise path switching applies to i2pd clients too and slows them by about 25%.
 
-The rest of the setup uses stock options: 1 hop, 16 tunnels each way plus 4 backup, `i2cp.leaseSetEncType=6,4`, `enableUniqueLocal=true`, and raised connection limits.
+The rest of the setup uses stock options: 1 hop, 16 tunnels each way plus 4 backup, `i2cp.leaseSetEncType=6,4`, `enableUniqueLocal=true`, and no limits per client: `limitsManuallySet=true` with `maxConnsPerMinute`, `maxConnsPerHour` and `maxConnsPerDay` at 0. One client can be a shared proxy with many users.
+
+Don't edit this tunnel in the console. Saving there removes `maxWindowSize` and limits everyone together to 50 connections a minute.
 
 ## The changes
 
