@@ -51,6 +51,8 @@ The rest of the setup uses stock options: 1 hop, 16 tunnels each way plus 4 back
 
 Every open connection takes 3 threads in Java. systemd stops a service at 7,956 tasks by default, about 2,600 connections. With no limits per client we hit that on 2026-12-27, and the outproxy was down until the old server took over (see change 11). So the service needs a higher cap, which works without a restart: `systemctl set-property i2p-java.service TasksMax=25000`. Stay below the process limit of the user (`LimitNPROC`, 26523 here).
 
+Set the router's bandwidth to 30000 KB/s in and out on the console's bandwidth page. With 55000 as the burst rate and no burst size set, the burst size overflows to a negative number. After a burst of traffic the router then sends nothing for 51 seconds. This happened on 2026-12-27. Upstream has the same bug, in `FIFOBandwidthRefiller.updateOutboundPeak()`. Outbound is capped at 16384 KB/s in the code, so a higher value gains nothing.
+
 Don't edit this tunnel in the console. Saving there removes `maxWindowSize` and limits everyone together to 50 connections a minute.
 
 ## The changes
@@ -128,7 +130,7 @@ The outproxy's router has updates turned off (`router.updateDisabled=true`), bec
 8. Keep the old jars, then install at a quiet time. Clients can see failures for 7 to 10 minutes after a router restart.
 9. Update the base, version and results in this file.
 
-The current build is the 2.14.1 release with our classes replaced in the three jars. The streaming jar was built completely from this branch.
+The current build is the 2.14.1 release with our classes replaced in the four jars. The streaming jar was built completely from this branch.
 
 ## Results to compare with
 
