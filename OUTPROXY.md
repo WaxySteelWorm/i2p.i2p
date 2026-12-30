@@ -41,9 +41,12 @@ option.i2p.streaming.switchPath=true
 option.inbound.latencyCandidates=8
 option.outbound.latencyCandidates=8
 option.inbound.leaseSetRefresh=60
+option.i2cp.leaseSetOption.0=aa=bb
 ```
 
 A stock build ignores options it doesn't know and gives no error. A missing change shows up only as a slower outproxy.
+
+`leaseSetOption.0=aa=bb` is a stock option (2.9.0 or later). It works around a bug in i2pd clients, so keep it. When a client's saved leaseset is about to expire, i2pd reads the new one with the parser for the old leaseset format (`LeaseSetDestination::FindLeaseSet()`, releases 2.20.0 to 3.0.0.1). It takes the byte at offset 679 as the number of leases. If that byte happens to be 1 to 16, the client gets bogus leases that never expire, and can't reach the outproxy until it is restarted. In a test this happened with 1 to 4% of the records, more with more leases. The option adds 8 bytes, so that byte becomes the first byte of a lease's end date, which is always above 16: none of 160,000 records. It means nothing by itself, but it has to be exactly this long. It only fits an Ed25519 key with `leaseSetEncType=6,4`, so work it out again if either changes. No difference in page or download speed. In use since 2026-12-30.
 
 Never set `switchPath` without `maxWindowSize` above 128. The window size is how the code tells the clients apart, so otherwise path switching applies to i2pd clients too and slows them by about 25%.
 
